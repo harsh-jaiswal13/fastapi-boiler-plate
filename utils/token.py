@@ -9,8 +9,8 @@ import jwt
 from fastapi import HTTPException, status
 from datetime import datetime, timezone, timedelta
 from core.settings import get_settings
-settings = get_settings()
 
+settings = get_settings()
 
 SECRET_KEY = settings.JWT_SECRET_KEY                                # Use secrets.token_urlsafe(32)
 ALGORITHM = settings.JWT_ALGORITHM
@@ -24,27 +24,29 @@ def create_access_token(
     session_id: str,
     expires_delta: Optional[timedelta] = None
 ) -> str:
+    
     """
     Create short-lived access token (JWT).
     
     Contains: user_id, email, session_id, exp, iat, type
     """
+    now = datetime.now(timezone.utc)
+    
     if expires_delta:
-        expire = datetime.now(timezone.utc) + expires_delta
+        expire = now + expires_delta
     else:
-        expire = datetime.now(timezone.utc) + timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
+        expire = now + timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
     
     payload = {
         "user_id": user_id,
         "email": email,
         "session_id": session_id,
         "exp": expire,
-        "iat": datetime.now(timezone.utc),
+        "iat": now,
         "type": "access"
     }
     
-    encoded_jwt =  jwt.encode(payload, SECRET_KEY, algorithm=ALGORITHM)
-    print(encoded_jwt)
+    encoded_jwt = jwt.encode(payload, SECRET_KEY, algorithm=ALGORITHM)
     return encoded_jwt
 
 
@@ -60,10 +62,12 @@ def create_refresh_token(
     
     Contains: user_id, session_id, family_id, rotation_count, exp, iat, type, jti
     """
+    now = datetime.now(timezone.utc)
+    
     if expires_delta:
-        expire = datetime.now(timezone.utc) + expires_delta
+        expire = now + expires_delta
     else:
-        expire = datetime.now(timezone.utc) + timedelta(days=REFRESH_TOKEN_EXPIRE_DAYS)
+        expire = now + timedelta(days=REFRESH_TOKEN_EXPIRE_DAYS)
     
     payload = {
         "user_id": user_id,
@@ -71,12 +75,13 @@ def create_refresh_token(
         "family_id": family_id,
         "rotation_count": rotation_count,
         "exp": expire,
-        "iat": datetime.now(timezone.utc),
+        "iat": now,
         "type": "refresh",
         "jti": secrets.token_urlsafe(16)  # JWT ID for uniqueness
     }
 
-    return jwt.encode(payload, SECRET_KEY, algorithm=ALGORITHM)
+    encoded_jwt = jwt.encode(payload, SECRET_KEY, algorithm=ALGORITHM)
+    return encoded_jwt 
 
 
 def decode_token(token: str) -> Dict[str, Any]:
@@ -123,6 +128,81 @@ def generate_family_id() -> str:
 
 
 def generate_device_fingerprint(user_agent: Optional[str], ip: Optional[str]) -> str:
-    """Generate simple device fingerprint (can be enhanced)"""
+    """
+    Generate simple device fingerprint.
+    Note: MD5 is used here for fingerprinting, not security.
+    """
     data = f"{user_agent or 'unknown'}:{ip or 'unknown'}"
     return hashlib.md5(data.encode()).hexdigest()
+
+
+# Additional helper functions for better token management
+
+def extract_token_from_header(authorization: str) -> str:
+    """
+    Extract token from Authorization header.
+    Expected format: "Bearer <token>"
+    """
+    if not authorization:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Authorization header missing"
+        )
+    
+    parts = authorization.split()
+    
+    if len(parts) != 2 or parts[0].lower() != "bearer":
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid authorization header format. Expected: Bearer <token>"
+        )
+    
+    return parts[1]
+
+
+def validate_access_token(token: str) -> Dict[str, Any]:
+    """
+    Decode and validate access token.
+    Returns payload if valid.
+    """
+    payload = decode_token(token)
+    verify_token_type(payload, "access")
+    return payload
+
+
+def validate_refresh_token(token: str) -> Dict[str, Any]:
+    """
+    Decode and validate refresh token.
+    Returns payload if valid.
+    """
+    payload = decode_token(token)
+    verify_token_type(payload, "refresh")
+    return payload
+
+
+def get_token_expiry(token: str) -> Optional[datetime]:
+    """
+    Get expiration time from token without validating signature.
+    Useful for checking expiry before attempting validation.
+    """
+    try:
+        # Decode without verification
+        payload = jwt.decode(token, options={"verify_signature": False})
+        exp_timestamp = payload.get("exp")
+        
+        if exp_timestamp:
+            return datetime.fromtimestamp(exp_timestamp, tz=timezone.utc)
+        return None
+    except Exception:
+        return None
+
+
+def is_token_expired(token: str) -> bool:
+    """
+    Check if token is expired without full validation.
+    """
+    expiry = get_token_expiry(token)
+    if not expiry:
+        return True
+    
+    return datetime.now(timezone.utc) > expiry

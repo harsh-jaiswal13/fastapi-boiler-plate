@@ -9,10 +9,10 @@ from services.user import UserService
 from fastapi.security import HTTPBearer
 
 security = HTTPBearer()
-user_router = APIRouter(dependencies=[Depends(security)])
+user_router = APIRouter()
 
 
-@user_router.post("",response_model=SuccessResponse[UserCreateResponse],status_code=status.HTTP_201_CREATED)
+@user_router.post("/register",response_model=SuccessResponse[UserCreateResponse],status_code=status.HTTP_201_CREATED)
 async def create_user(
     data: UserCreateRequest,
     user_service: UserService = Depends(get_user_service)
@@ -38,7 +38,8 @@ async def create_user(
 
 @user_router.get(
     "",
-    response_model=Page[UserCreateResponse]
+    response_model=Page[UserCreateResponse],
+    dependencies=[Depends(security)]
 )
 async def get_users(
     user_service: UserService = Depends(get_user_service)
@@ -53,7 +54,8 @@ async def get_users(
 
 @user_router.get(
     "/{user_id}",
-    response_model=SuccessResponse[UserCreateResponse]
+    response_model=SuccessResponse[UserCreateResponse],
+    dependencies=[Depends(security)]
 )
 async def get_user(
     user_id: int,
@@ -74,7 +76,8 @@ async def get_user(
 
 @user_router.put(
     "/{user_id}",
-    response_model=SuccessResponse[UserCreateResponse]
+    response_model=SuccessResponse[UserCreateResponse],
+    dependencies=[Depends(security)]
 )
 async def update_user(
     user_id: int,
@@ -100,11 +103,13 @@ async def update_user(
 @user_router.delete(
     "/{user_id}",
     response_model=SuccessResponse[None],
-    status_code=status.HTTP_200_OK
+    status_code=status.HTTP_200_OK,
+    dependencies=[Depends(security)]
 )
 async def delete_user(
     user_id: int,
-    user_service: UserService = Depends(get_user_service)
+    user_service: UserService = Depends(get_user_service),
+    dependencies=[Depends(security)]
 ):
     """Delete user"""
     # Service returns True or raises AppException

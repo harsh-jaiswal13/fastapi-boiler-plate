@@ -1,3 +1,4 @@
+
 """Add user session and refresh token blacklist tables
 
 Revision ID: 69dfe38189f9

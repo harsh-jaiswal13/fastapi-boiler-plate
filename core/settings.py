@@ -26,11 +26,16 @@ class Settings(BaseSettings):
     REFRESH_TOKEN_EXPIRE_DAYS: int = 7
     SALT: str
 
-    REDIS_HOST: str = "localhost"
-    REDIS_PORT: int = 6379
-    REDIS_DB: int = 0
-    REDIS_PASSWORD: Optional[str] = None
 
+    REDIS_URL: str = "redis://localhost:6379"
+    REDIS_PASSWORD: Optional[str] = None
+    REDIS_DB: int = 0
+    REDIS_MAX_CONNECTIONS: int = 10
+    
+    # Blacklist settings
+    BLACKLIST_PREFIX: str = "blacklist:"
+    SESSION_PREFIX: str = "session:"
+    USER_SESSIONS_PREFIX: str = "user_sessions:"
     class Config:
         env_file = DOTENV
         env_file_encoding = "utf-8"

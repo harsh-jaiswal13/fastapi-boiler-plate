@@ -44,8 +44,8 @@ async def login(
     service: AuthService = Depends(get_auth_service)
 ):
     """
-    Login endpoint - creates new session and returns tokens.
-    Returns access token (15 min) and refresh token (30 days).
+        Login endpoint - creates new session and returns tokens.
+        Returns access token (15 min) and refresh token (30 days).
     """
 
     # Extract client info
@@ -95,7 +95,7 @@ async def refresh_token(
     ip_address = req.client.host if req.client else None
     
     try:
-        tokens = service.refresh_tokens(
+        tokens = await service.refresh_tokens(
             refresh_token=request.refresh_token,
             ip_address=ip_address
         )
@@ -131,7 +131,7 @@ async def logout(
         access_token = credentials.credentials
         try:
             payload = decode_token(access_token)
-            session = service.repo.get_session_by_id(payload["session_id"])
+            session = await service.repo.get_session_by_id(payload["session_id"])
             if not session:
                 raise HTTPException(
                     status_code=status.HTTP_400_BAD_REQUEST,
@@ -149,7 +149,7 @@ async def logout(
             )
     
     try:
-        sessions_revoked = service.logout(
+        sessions_revoked = await service.logout(
             refresh_token=refresh_token,
             all_sessions=request.all_sessions
         )
@@ -187,7 +187,7 @@ async def get_sessions(
     Shows devices, last activity, etc.
     """
     
-    sessions = service.get_active_sessions(
+    sessions =await service.get_active_sessions(
         user_id=current_user["user_id"],
         current_session_id=current_user["session_id"]
     )
@@ -209,7 +209,7 @@ async def revoke_session(
     Useful for "Sign out of Device X" feature.
     """
     
-    success = service.revoke_session_by_id(
+    success = await service.revoke_session_by_id(
         user_id=current_user["user_id"],
         session_id=session_id
     )

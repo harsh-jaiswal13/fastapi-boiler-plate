@@ -45,9 +45,9 @@ def registor_middleware(app:FastAPI):
     # app.add_middleware(GZipMiddleware, minimum_size=1000)
 
     # 9. Session Activity Tracking
-    app.add_middleware(AuthenticationMiddleware)
+    app.add_middleware(AuthMiddleware)
 
-    app.add_middleware(SessionActivityMiddleware)
+    # app.add_middleware(SessionActivityMiddleware)
 
     # 10. Request Logging (last - log everything)
     # app.add_middleware(RequestLoggingMiddleware)

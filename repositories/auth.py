@@ -1,15 +1,14 @@
 """
-Authentication Repository - Database Operations
+Authentication Repository - Database Operations (SQLAlchemy 2.0 Async)
 """
 
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import and_
+from sqlalchemy import select, update, delete, and_, func
 from datetime import datetime, timezone
 from typing import Optional, List
 import uuid
 from models.user_model import User 
 from models.auth_model import UserSession, RefreshTokenBlacklist
-from sqlalchemy import select
 
 
 class AuthRepository:
@@ -18,10 +17,10 @@ class AuthRepository:
     def __init__(self, session: AsyncSession):
         self.session = session
     
-    async def get_user_by_email(self, email: str):
-        result = await self.session.execute(
-                select(User).where(User.email == email)
-            )
+    async def get_user_by_email(self, email: str) -> Optional[User]:
+        """Get user by email"""
+        stmt = select(User).where(User.email == email)
+        result = await self.session.execute(stmt)
         return result.scalars().first()
     
     # ========================
@@ -54,33 +53,37 @@ class AuthRepository:
             is_active=True
         )
         self.session.add(session)
-        self.session.commit()
-        self.session.refresh(session)
+        await self.session.commit()
+        await self.session.refresh(session)
         return session
     
     async def get_session_by_id(self, session_id: str) -> Optional[UserSession]:
         """Get session by ID"""
-        return self.session.query(UserSession).filter(
-            UserSession.id == session_id
-        ).first()
+        stmt = select(UserSession).where(UserSession.id == session_id)
+        result = await self.session.execute(stmt)
+        return result.scalars().first()
     
     async def get_active_session_by_family(self, family_id: str) -> Optional[UserSession]:
         """Get active session by refresh token family"""
-        return self.session.query(UserSession).filter(
+        stmt = select(UserSession).where(
             and_(
                 UserSession.refresh_token_family == family_id,
                 UserSession.is_active == True
             )
-        ).first()
+        )
+        result = await self.session.execute(stmt)
+        return result.scalars().first()
     
     async def get_user_active_sessions(self, user_id: int) -> List[UserSession]:
         """Get all active sessions for a user"""
-        return self.session.query(UserSession).filter(
+        stmt = select(UserSession).where(
             and_(
                 UserSession.user_id == user_id,
                 UserSession.is_active == True
             )
-        ).order_by(UserSession.last_activity.desc()).all()
+        ).order_by(UserSession.last_activity.desc())
+        result = await self.session.execute(stmt)
+        return result.scalars().all()
     
     async def update_session_token(
         self,
@@ -92,14 +95,14 @@ class AuthRepository:
         session.current_refresh_token_hash = new_token_hash
         session.rotation_count = rotation_count
         session.last_activity = datetime.now(timezone.utc)
-        self.session.commit()
-        self.session.refresh(session)
+        await self.session.commit()
+        await self.session.refresh(session)
         return session
     
     async def update_session_activity(self, session: UserSession) -> UserSession:
         """Update last activity timestamp"""
         session.last_activity = datetime.now(timezone.utc)
-        self.session.commit()
+        await self.session.commit()
         return session
     
     async def revoke_session(
@@ -111,8 +114,8 @@ class AuthRepository:
         session.is_active = False
         session.revoked_at = datetime.now(timezone.utc)
         session.revocation_reason = reason
-        self.session.commit()
-        self.session.refresh(session)
+        await self.session.commit()
+        await self.session.refresh(session)
         return session
     
     async def revoke_user_sessions(
@@ -125,7 +128,7 @@ class AuthRepository:
         Revoke all user sessions (optionally excluding current one).
         Returns count of revoked sessions.
         """
-        query = self.session.query(UserSession).filter(
+        stmt = select(UserSession).where(
             and_(
                 UserSession.user_id == user_id,
                 UserSession.is_active == True
@@ -133,9 +136,10 @@ class AuthRepository:
         )
         
         if exclude_session_id:
-            query = query.filter(UserSession.id != exclude_session_id)
+            stmt = stmt.where(UserSession.id != exclude_session_id)
         
-        sessions = query.all()
+        result = await self.session.execute(stmt)
+        sessions = result.scalars().all()
         count = 0
         
         for session in sessions:
@@ -144,7 +148,7 @@ class AuthRepository:
             session.revocation_reason = reason
             count += 1
         
-        self.session.commit()
+        await self.session.commit()
         return count
     
     async def revoke_family_sessions(self, family_id: str, reason: str) -> int:
@@ -152,12 +156,14 @@ class AuthRepository:
         Revoke all sessions in a token family (for reuse detection).
         Returns count of revoked sessions.
         """
-        sessions = self.session.query(UserSession).filter(
+        stmt = select(UserSession).where(
             and_(
                 UserSession.refresh_token_family == family_id,
                 UserSession.is_active == True
             )
-        ).all()
+        )
+        result = await self.session.execute(stmt)
+        sessions = result.scalars().all()
         
         count = 0
         for session in sessions:
@@ -166,7 +172,7 @@ class AuthRepository:
             session.revocation_reason = reason
             count += 1
         
-        self.session.commit()
+        await self.session.commit()
         return count
 
     # ========================
@@ -190,15 +196,17 @@ class AuthRepository:
             expires_at=expires_at
         )
         self.session.add(entry)
-        self.session.commit()
-        self.session.refresh(entry)
+        await self.session.commit()
+        await self.session.refresh(entry)
         return entry
     
     async def is_token_blacklisted(self, token_hash: str) -> bool:
         """Check if token is in blacklist"""
-        entry = self.session.query(RefreshTokenBlacklist).filter(
+        stmt = select(RefreshTokenBlacklist).where(
             RefreshTokenBlacklist.token_hash == token_hash
-        ).first()
+        )
+        result = await self.session.execute(stmt)
+        entry = result.scalars().first()
         return entry is not None
     
     async def blacklist_user_tokens(
@@ -211,11 +219,11 @@ class AuthRepository:
         Blacklist all active refresh tokens for a user.
         Returns count of blacklisted tokens.
         """
-        sessions = self.get_user_active_sessions(user_id)
+        sessions = await self.get_user_active_sessions(user_id)
         count = 0
         
         for session in sessions:
-            self.add_to_blacklist(
+            await self.add_to_blacklist(
                 token_hash=session.current_refresh_token_hash,
                 family_id=session.refresh_token_family,
                 user_id=user_id,
@@ -228,23 +236,25 @@ class AuthRepository:
     
     async def cleanup_expired_blacklist(self) -> int:
         """Remove expired entries from blacklist (cleanup job)"""
-        count = self.session.query(RefreshTokenBlacklist).filter(
+        stmt = delete(RefreshTokenBlacklist).where(
             RefreshTokenBlacklist.expires_at < datetime.now(timezone.utc)
-        ).delete()
-        self.session.commit()
-        return count
+        )
+        result = await self.session.execute(stmt)
+        await self.session.commit()
+        return result.rowcount
     
     async def cleanup_expired_sessions(self) -> int:
         """Remove expired sessions (cleanup job)"""
-        count = self.session.query(UserSession).filter(
+        stmt = update(UserSession).where(
             and_(
                 UserSession.expires_at < datetime.now(timezone.utc),
                 UserSession.is_active == True
             )
-        ).update({
-            "is_active": False,
-            "revoked_at": datetime.now(timezone.utc),
-            "revocation_reason": "expired"
-        })
-        self.session.commit()
-        return count
+        ).values(
+            is_active=False,
+            revoked_at=datetime.now(timezone.utc),
+            revocation_reason="expired"
+        )
+        result = await self.session.execute(stmt)
+        await self.session.commit()
+        return result.rowcount

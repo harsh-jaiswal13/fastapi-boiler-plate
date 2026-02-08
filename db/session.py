@@ -4,7 +4,7 @@ from core.settings import get_settings
 settings = get_settings()
 
 engine = create_async_engine(settings.DATABASE_URI)
-async_session = async_sessionmaker(engine)
+async_session = async_sessionmaker(engine,expire_on_commit=False)
 
 async def get_db()-> AsyncGenerator[AsyncSession, None]:
     async with async_session() as session:
